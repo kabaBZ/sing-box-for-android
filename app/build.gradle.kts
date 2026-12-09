@@ -74,7 +74,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.nekohasekai.sfa"
+        applicationId = if (tailscaleRelease) "io.github.kababz.singtailscalebox" else "io.nekohasekai.sfa"
         minSdk = 24
         targetSdk = 37
         versionCode = getVersionProps("VERSION_CODE").toInt()
@@ -99,8 +99,7 @@ android {
         }
         release {
             if (tailscaleRelease) {
-                applicationIdSuffix = ".tailscale"
-                resValue("string", "app_name", "sing-box tailscale")
+                resValue("string", "app_name", "sing tailscale box")
             }
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

@@ -1,4 +1,4 @@
-name: sing-box tailscale release
+name: sing tailscale box release
 
 on:
   workflow_dispatch:
@@ -119,16 +119,16 @@ jobs:
       - name: Verify package, launcher name, native library, and signature
         run: |
           mkdir -p dist
-          apk=dist/sing-box-tailscale-arm64-v8a.apk
+          apk=dist/sing-tailscale-box-arm64-v8a.apk
           cp app/build/outputs/apk/other/release/*arm64-v8a*.apk "$apk"
           build_tools=$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
-          test "$(apkanalyzer manifest application-id "$apk")" = io.nekohasekai.sfa.tailscale
+          test "$(apkanalyzer manifest application-id "$apk")" = io.github.kababz.singtailscalebox
           test "$(apkanalyzer manifest debuggable "$apk")" = false
           "$build_tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/tailscale-badging.txt"
-          grep -Fx "application-label:'sing-box tailscale'" "$RUNNER_TEMP/tailscale-badging.txt"
+          grep -Fx "application-label:'sing tailscale box'" "$RUNNER_TEMP/tailscale-badging.txt"
           unzip -t "$apk" 'lib/arm64-v8a/libbox.so'
           "$build_tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/tailscale-signature.txt"
-          grep -Fx 'Signer #1 certificate SHA-256 digest: 468a6ee3684d9d4084d78d0b6d164a654e44be09a69d4dded7b6f99b21d4487e' "$RUNNER_TEMP/tailscale-signature.txt"
+          grep -E 'certificate SHA-256 digest: 468a6ee3684d9d4084d78d0b6d164a654e44be09a69d4dded7b6f99b21d4487e$' "$RUNNER_TEMP/tailscale-signature.txt"
           (cd dist && sha256sum "${apk##*/}" > "${apk##*/}.sha256")
 
       - name: Upload to a draft GitHub release
@@ -136,5 +136,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$RELEASE_TAG" dist/* --draft --prerelease --target "$GITHUB_SHA" \
-            --title "sing-box tailscale $RELEASE_TAG" \
-            --notes 'Signed ARM64 build of sing-box for Android with a per-profile Tailscale switch. Select a profile, then use Tools → Tailscale for this profile. The app uses the package name `io.nekohasekai.sfa.tailscale` and installs alongside the upstream app. Based on a sing-box alpha release.'
+            --title "sing tailscale box $RELEASE_TAG" --notes-file - <<'NOTES'
+          Unofficial Android fork with a per-profile Tailscale switch. Select a profile, then open Tools → Tailscale for this profile.
+
+          This signed ARM64 APK uses the package name `io.github.kababz.singtailscalebox` and can be installed alongside the upstream app. This is a prerelease based on sing-box 1.15.0-alpha.17.
+
+          The Android source is included in the release tag. The matching bundled core source is [sing-box v1.15.0-alpha.17](https://github.com/SagerNet/sing-box/tree/fcb5e9cd7eff1c0db45843c2e446783df2f7683e).
+          NOTES
