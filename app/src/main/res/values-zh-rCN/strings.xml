@@ -469,6 +469,12 @@
     <!-- STUN Test -->
     <!-- Tailscale -->
     <string name="tailscale_endpoints">端点</string>
+    <string name="tailscale_profile_toggle">此配置的 Tailscale</string>
+    <string name="tailscale_profile_description">使用选中的配置连接到你的 tailnet。</string>
+    <string name="tailscale_profile_start">启动 sing-box 后即可连接或登录。</string>
+    <string name="tailscale_profile_manage">打开下方的端点以登录或管理连接。</string>
+    <string name="tailscale_profile_unavailable">Tailscale 端点不可用，请查看日志。</string>
+    <string name="tailscale_profile_error">无法为此配置启用 Tailscale：%1$s</string>
     <string name="title_services">服务</string>
 
     <string name="tailscale_status">状态</string>

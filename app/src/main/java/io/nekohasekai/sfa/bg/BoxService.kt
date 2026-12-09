@@ -51,6 +51,7 @@ import java.io.File
 class BoxService(private val service: Service, private val platformInterface: PlatformInterface) : CommandServerHandler {
     companion object {
         private const val PROFILE_UPDATE_INTERVAL = 15L * 60 * 1000 // 15 minutes in milliseconds
+        private const val CORE_LOG_LEVEL_ERROR = 2
         private const val TAG = "BoxService"
 
         @OptIn(DelicateCoroutinesApi::class)
@@ -149,22 +150,7 @@ class BoxService(private val service: Service, private val platformInterface: Pl
             DefaultNetworkMonitor.start()
 
             try {
-                commandServer.startOrReloadService(
-                    content,
-                    OverrideOptions().apply {
-                        autoRedirect = Settings.autoRedirect
-                        if (Vendor.isPerAppProxyAvailable() && Settings.perAppProxyEnabled) {
-                            val appList = Settings.getEffectivePerAppProxyList()
-                            if (Settings.getEffectivePerAppProxyMode() == Settings.PER_APP_PROXY_INCLUDE) {
-                                includePackage =
-                                    PlatformInterfaceWrapper.StringArray((appList + Application.application.packageName).iterator())
-                            } else {
-                                excludePackage =
-                                    PlatformInterfaceWrapper.StringArray((appList - Application.application.packageName).iterator())
-                            }
-                        }
-                    },
-                )
+                startOrReloadProfile(profile.id, content)
             } catch (e: Exception) {
                 stopAndAlert(Alert.CreateService, e.message)
                 return
@@ -231,20 +217,7 @@ class BoxService(private val service: Service, private val platformInterface: Pl
         }
         lastProfileName = profile.name
         try {
-            commandServer.startOrReloadService(
-                content,
-                OverrideOptions().apply {
-                    autoRedirect = Settings.autoRedirect
-                    if (Vendor.isPerAppProxyAvailable() && Settings.perAppProxyEnabled) {
-                        val appList = Settings.getEffectivePerAppProxyList()
-                        if (Settings.getEffectivePerAppProxyMode() == Settings.PER_APP_PROXY_INCLUDE) {
-                            includePackage = PlatformInterfaceWrapper.StringArray((appList + Application.application.packageName).iterator())
-                        } else {
-                            excludePackage = PlatformInterfaceWrapper.StringArray((appList - Application.application.packageName).iterator())
-                        }
-                    }
-                },
-            )
+            startOrReloadProfile(profile.id, content)
         } catch (e: Exception) {
             stopAndAlert(Alert.CreateService, e.message)
             return
@@ -261,6 +234,37 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                 stopAndAlert(Alert.RequestLocationPermission)
                 return
             }
+        }
+    }
+
+    private fun startOrReloadProfile(profileId: Long, content: String) {
+        val overrides = OverrideOptions().apply {
+            autoRedirect = Settings.autoRedirect
+            if (Vendor.isPerAppProxyAvailable() && Settings.perAppProxyEnabled) {
+                val appList = Settings.getEffectivePerAppProxyList()
+                if (Settings.getEffectivePerAppProxyMode() == Settings.PER_APP_PROXY_INCLUDE) {
+                    includePackage = PlatformInterfaceWrapper.StringArray((appList + Application.application.packageName).iterator())
+                } else {
+                    excludePackage = PlatformInterfaceWrapper.StringArray((appList - Application.application.packageName).iterator())
+                }
+            }
+        }
+        if (!Settings.isTailscaleEnabled(profileId)) {
+            commandServer.startOrReloadService(content, overrides)
+            return
+        }
+
+        try {
+            val stateDirectory = File(service.noBackupFilesDir, "tailscale/$profileId")
+            val effectiveConfig = TailscaleProfileConfig.apply(content, profileId, stateDirectory.absolutePath)
+            Libbox.checkConfig(effectiveConfig)
+            commandServer.startOrReloadService(effectiveConfig, overrides)
+        } catch (e: Exception) {
+            commandServer.startOrReloadService(content, overrides)
+            commandServer.writeMessage(
+                CORE_LOG_LEVEL_ERROR,
+                service.getString(R.string.tailscale_profile_error, e.message ?: e.toString()),
+            )
         }
     }
 

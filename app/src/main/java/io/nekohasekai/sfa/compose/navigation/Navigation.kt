@@ -93,6 +93,7 @@ private val slideOutToLeft: AnimatedContentTransitionScope<*>.() -> androidx.com
 fun NavHost(
     navController: NavHostController,
     serviceStatus: Status = Status.Stopped,
+    selectedProfileId: Long = -1L,
     showStartFab: Boolean = false,
     showStatusBar: Boolean = false,
     newProfileArgs: NewProfileArgs = NewProfileArgs(),
@@ -259,7 +260,17 @@ fun NavHost(
             val usbIPViewModel: USBIPStatusViewModel = usbIPStatusViewModel ?: viewModel()
             val openConnectViewModel: OpenConnectStatusViewModel = openConnectStatusViewModel ?: viewModel()
             val openVPNViewModel: OpenVPNStatusViewModel = openVPNStatusViewModel ?: viewModel()
-            ToolsScreen(navController = navController, tailscaleViewModel = tailscaleViewModel, sshSharedViewModel = sshSharedViewModel, usbIPViewModel = usbIPViewModel, openConnectViewModel = openConnectViewModel, openVPNViewModel = openVPNViewModel, showStatusBar = showStatusBar)
+            ToolsScreen(
+                navController = navController,
+                tailscaleViewModel = tailscaleViewModel,
+                sshSharedViewModel = sshSharedViewModel,
+                usbIPViewModel = usbIPViewModel,
+                openConnectViewModel = openConnectViewModel,
+                openVPNViewModel = openVPNViewModel,
+                selectedProfileId = selectedProfileId,
+                serviceStatus = serviceStatus,
+                showStatusBar = showStatusBar,
+            )
         }
 
         // Tools subscreens with slide animations

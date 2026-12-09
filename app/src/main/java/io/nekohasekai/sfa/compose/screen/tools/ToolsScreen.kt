@@ -35,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -54,11 +55,13 @@ import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.bg.CrashReportManager
 import io.nekohasekai.sfa.bg.OOMReportManager
 import io.nekohasekai.sfa.bg.PowerReportManager
+import io.nekohasekai.sfa.bg.TailscaleProfileConfig
 import io.nekohasekai.sfa.compose.component.RemoteControlMenuItems
 import io.nekohasekai.sfa.compose.component.rememberRemoteServers
 import io.nekohasekai.sfa.compose.screen.usbip.USBIPStatusViewModel
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
+import io.nekohasekai.sfa.constant.Status
 import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.terminal.DEFAULT_SSH_TERMINAL_TYPE
 import io.nekohasekai.sfa.terminal.TailscaleSSHPresentedSession
@@ -73,6 +76,8 @@ fun ToolsScreen(
     usbIPViewModel: USBIPStatusViewModel,
     openConnectViewModel: OpenConnectStatusViewModel,
     openVPNViewModel: OpenVPNStatusViewModel,
+    selectedProfileId: Long,
+    serviceStatus: Status,
     showStatusBar: Boolean = false,
 ) {
     val remoteServers by rememberRemoteServers()
@@ -126,6 +131,42 @@ fun ToolsScreen(
             .padding(scaffoldPadding)
             .padding(top = 8.dp, bottom = if (showStatusBar) STATUS_BAR_CONTENT_PADDING else 8.dp),
     ) {
+        if (remoteServer == null) {
+            val enabled = remember(selectedProfileId, tailscaleState.isApplyingProfileChange) {
+                Settings.isTailscaleEnabled(selectedProfileId)
+            }
+            val active = tailscaleState.endpoints.any { it.endpointTag == TailscaleProfileConfig.endpointTag(selectedProfileId) }
+            val description = when {
+                selectedProfileId == -1L -> R.string.no_profiles
+                enabled && serviceStatus != Status.Started -> R.string.tailscale_profile_start
+                enabled && active -> R.string.tailscale_profile_manage
+                enabled && tailscaleState.hasUpdate && !tailscaleState.isApplyingProfileChange -> R.string.tailscale_profile_unavailable
+                else -> R.string.tailscale_profile_description
+            }
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.tailscale_profile_toggle)) },
+                    supportingContent = { Text(stringResource(description)) },
+                    trailingContent = {
+                        Switch(
+                            checked = enabled,
+                            enabled = selectedProfileId != -1L && !tailscaleState.isApplyingProfileChange &&
+                                (serviceStatus == Status.Started || serviceStatus == Status.Stopped),
+                            onCheckedChange = {
+                                tailscaleViewModel.setProfileEnabled(selectedProfileId, it, serviceStatus == Status.Started)
+                            },
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+
         val tailscaleEndpoints = tailscaleState.endpoints
         val openConnectEndpoints = openConnectState.endpoints
         val openVPNEndpoints = openVPNState.endpoints

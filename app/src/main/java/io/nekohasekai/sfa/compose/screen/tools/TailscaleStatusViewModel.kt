@@ -1,12 +1,15 @@
 package io.nekohasekai.sfa.compose.screen.tools
 
 import androidx.lifecycle.viewModelScope
+import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.libbox.TailscaleStatusHandler
 import io.nekohasekai.libbox.TailscaleStatusSubscription
 import io.nekohasekai.libbox.TailscaleStatusUpdate
 import io.nekohasekai.sfa.compose.base.BaseViewModel
+import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.utils.CommandTarget
 import io.nekohasekai.sfa.utils.StreamSubscription
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,6 +78,7 @@ data class TailscaleStatusState(
     val isSubscribed: Boolean = false,
     val hasUpdate: Boolean = false,
     val supportsReauthenticate: Boolean = false,
+    val isApplyingProfileChange: Boolean = false,
 )
 
 class TailscaleStatusViewModel : BaseViewModel<TailscaleStatusState, Nothing>() {
@@ -85,6 +89,28 @@ class TailscaleStatusViewModel : BaseViewModel<TailscaleStatusState, Nothing>() 
     private val statusSubscription = StreamSubscription<TailscaleStatusSubscription> { it.close() }
 
     override fun createInitialState() = TailscaleStatusState()
+
+    internal fun setProfileEnabled(profileId: Long, enabled: Boolean, reload: Boolean) {
+        if (currentState.isApplyingProfileChange || Settings.selectedProfile != profileId) return
+        updateState { copy(isApplyingProfileChange = true) }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    Settings.setTailscaleEnabled(profileId, enabled)
+                    Settings.dataStore.flush()
+                    if (reload && Settings.selectedProfile == profileId) {
+                        Libbox.newStandaloneCommandClient().serviceReload()
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                sendErrorMessage(e.message ?: e.toString())
+            } finally {
+                updateState { copy(isApplyingProfileChange = false) }
+            }
+        }
+    }
 
     fun subscribe() {
         if (currentState.isSubscribed) return

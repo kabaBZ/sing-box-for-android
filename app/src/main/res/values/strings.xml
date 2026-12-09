@@ -476,6 +476,12 @@
     <string name="tailscale" translatable="false">Tailscale</string>
     <string name="tailscale_with_tag" translatable="false">Tailscale: %s</string>
     <string name="tailscale_endpoints">Endpoints</string>
+    <string name="tailscale_profile_toggle">Tailscale for this profile</string>
+    <string name="tailscale_profile_description">Connect to your tailnet with the selected profile.</string>
+    <string name="tailscale_profile_start">Start sing-box to connect or sign in.</string>
+    <string name="tailscale_profile_manage">Open the endpoint below to sign in or manage the connection.</string>
+    <string name="tailscale_profile_unavailable">Tailscale endpoint unavailable. See the log for details.</string>
+    <string name="tailscale_profile_error">Could not apply Tailscale to this profile: %1$s</string>
 
     <string name="tailscale_status">Status</string>
     <string name="tailscale_state">State</string>
