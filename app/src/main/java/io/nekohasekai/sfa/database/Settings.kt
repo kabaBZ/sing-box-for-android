@@ -118,6 +118,18 @@ object Settings {
 
     var activeRemoteServerId by dataStore.long(SettingsKey.ACTIVE_REMOTE_SERVER_ID) { 0L }
 
+    fun isTailscaleEnabled(profileId: Long): Boolean =
+        dataStore.getBoolean("${SettingsKey.TAILSCALE_PROFILE_ENABLED}_$profileId", false)
+
+    fun setTailscaleEnabled(profileId: Long, enabled: Boolean) {
+        val key = "${SettingsKey.TAILSCALE_PROFILE_ENABLED}_$profileId"
+        if (enabled) {
+            dataStore.putBoolean(key, true)
+        } else {
+            dataStore.remove(key)
+        }
+    }
+
     // Tailscale SSH
     var tailscaleSSHRememberedUsernames by dataStore.map(SettingsKey.TAILSCALE_SSH_REMEMBERED_USERNAMES)
     var tailscaleSSHRememberedTerminalTypes by dataStore.map(SettingsKey.TAILSCALE_SSH_REMEMBERED_TERMINAL_TYPES)

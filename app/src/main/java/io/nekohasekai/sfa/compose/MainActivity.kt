@@ -1024,6 +1024,7 @@ class MainActivity :
                     NavHost(
                         navController = navController,
                         serviceStatus = currentServiceStatus,
+                        selectedProfileId = dashboardUiState.selectedProfileId,
                         showStartFab = showStartFab,
                         showStatusBar = showStatusBar,
                         newProfileArgs = newProfileArgs,

@@ -47,6 +47,8 @@ object SettingsKey {
     // Remote Control
     const val ACTIVE_REMOTE_SERVER_ID = "active_remote_server_id"
 
+    const val TAILSCALE_PROFILE_ENABLED = "tailscale_profile_enabled"
+
     // Tailscale SSH
     const val TAILSCALE_SSH_REMEMBERED_USERNAMES = "tailscale_ssh_remembered_usernames"
     const val TAILSCALE_SSH_REMEMBERED_TERMINAL_TYPES = "tailscale_ssh_remembered_terminal_types"
