@@ -57,6 +57,8 @@ fun getVersionProps(propName: String): String {
     return ""
 }
 
+val tailscaleRelease = providers.gradleProperty("tailscaleRelease").orNull == "true"
+
 android {
     namespace = "io.nekohasekai.sfa"
     compileSdk = 37
@@ -96,6 +98,10 @@ android {
             }
         }
         release {
+            if (tailscaleRelease) {
+                applicationIdSuffix = ".tailscale"
+                resValue("string", "app_name", "sing-box tailscale")
+            }
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
@@ -156,6 +162,9 @@ android {
         aidl = true
         compose = true
         buildConfig = true
+        if (tailscaleRelease) {
+            resValues = true
+        }
     }
 
     packaging {
@@ -359,7 +368,7 @@ dependencies {
     implementation("org.kodein.emoji:emoji-kt:2.5.0")
 
     // Terminal emulator
-    val libghosttyVersion = "0.1.0-SNAPSHOT"
+    val libghosttyVersion = providers.gradleProperty("libghosttyVersion").getOrElse("0.1.0-SNAPSHOT")
     implementation("io.github.sagernet:libghostty-android:$libghosttyVersion")
     implementation("io.github.sagernet:libghostty-android-extras:$libghosttyVersion")
     "playImplementation"("io.github.sagernet:libghostty-android-compose:$libghosttyVersion")

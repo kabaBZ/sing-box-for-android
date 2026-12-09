@@ -1,0 +1,140 @@
+name: sing-box tailscale release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Fork release tag (for example v1.15.0-alpha.17-tailscale.1)
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: tailscale-release-${{ inputs.tag }}
+
+jobs:
+  release:
+    if: github.repository == 'kabaBZ/sing-box-for-android' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NDK_VERSION: '28.0.13004108'
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Check out the Android client
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: Validate the release tag
+        run: |
+          version=$(grep -m 1 '^VERSION_NAME=' version.properties)
+          version=${version#VERSION_NAME=}
+          release_number=${RELEASE_TAG##*.}
+          [[ "$release_number" =~ ^[1-9][0-9]*$ && "$RELEASE_TAG" == "v$version-tailscale.$release_number" ]]
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install the Android NDK
+        run: sdkmanager "ndk;$NDK_VERSION"
+
+      - name: Download the upstream ARM64 library
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        continue-on-error: true
+        with:
+          github-token: ${{ github.token }}
+          repository: SagerNet/sing-box
+          run-id: '47615591576'
+          name: libbox-android-arm64
+          path: libbox-input
+
+      - name: Locate the upstream library
+        id: libbox
+        run: |
+          mkdir -p app/libs
+          for aar in libbox-input/libbox.aar libbox-input/*/libbox.aar; do
+            if [[ -s "$aar" ]]; then
+              cp "$aar" app/libs/libbox.aar
+              echo 'available=true' >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
+
+      - name: Check out the matching core if the artifact is unavailable
+        if: steps.libbox.outputs.available != 'true'
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          repository: SagerNet/sing-box
+          ref: fcb5e9cd7eff1c0db45843c2e446783df2f7683e # v1.15.0-alpha.17
+          path: sing-box-core
+          persist-credentials: false
+
+      - name: Set up Go for the core build
+        if: steps.libbox.outputs.available != 'true'
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: sing-box-core/go.sum
+
+      - name: Build the ARM64 library from source
+        if: steps.libbox.outputs.available != 'true'
+        working-directory: sing-box-core
+        run: |
+          git tag v1.15.0-alpha.17
+          make lib_install
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+          go run ./cmd/internal/build_libbox -target android -platform android/arm64
+          cp libbox.aar ../app/libs/libbox.aar
+
+      - name: Build the signed Android release APK
+        env:
+          KEYSTORE_B64: ${{ secrets.TAILSCALE_RELEASE_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.TAILSCALE_RELEASE_STORE_PASSWORD }}
+        run: |
+          umask 077
+          trap 'rm -f app/release.keystore' EXIT
+          test -n "$KEYSTORE_B64" && test -n "$STORE_PASSWORD"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > app/release.keystore
+          keytool -list -keystore app/release.keystore -storetype PKCS12 -storepass:env STORE_PASSWORD -alias tailscale >/dev/null
+          export LOCAL_PROPERTIES=$(printf 'KEYSTORE_PASS=%s\nALIAS_NAME=tailscale\nALIAS_PASS=%s\n' "$STORE_PASSWORD" "$STORE_PASSWORD" | base64 -w0)
+          echo "::add-mask::$LOCAL_PROPERTIES"
+          unset KEYSTORE_B64 STORE_PASSWORD
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+          bash ./gradlew --no-daemon :app:assembleOtherRelease -PtailscaleRelease=true -PlibghosttyVersion=0.1.0-alpha02
+
+      - name: Verify package, launcher name, native library, and signature
+        run: |
+          mkdir -p dist
+          apk=dist/sing-box-tailscale-arm64-v8a.apk
+          cp app/build/outputs/apk/other/release/*arm64-v8a*.apk "$apk"
+          build_tools=$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          test "$(apkanalyzer manifest application-id "$apk")" = io.nekohasekai.sfa.tailscale
+          test "$(apkanalyzer manifest debuggable "$apk")" = false
+          "$build_tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/tailscale-badging.txt"
+          grep -Fx "application-label:'sing-box tailscale'" "$RUNNER_TEMP/tailscale-badging.txt"
+          unzip -t "$apk" 'lib/arm64-v8a/libbox.so'
+          "$build_tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/tailscale-signature.txt"
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 468a6ee3684d9d4084d78d0b6d164a654e44be09a69d4dded7b6f99b21d4487e' "$RUNNER_TEMP/tailscale-signature.txt"
+          (cd dist && sha256sum "${apk##*/}" > "${apk##*/}.sha256")
+
+      - name: Upload to a draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$RELEASE_TAG" dist/* --draft --prerelease --target "$GITHUB_SHA" \
+            --title "sing-box tailscale $RELEASE_TAG" \
+            --notes 'Signed ARM64 build of sing-box for Android with a per-profile Tailscale switch. Select a profile, then use Tools → Tailscale for this profile. The app uses the package name `io.nekohasekai.sfa.tailscale` and installs alongside the upstream app. Based on a sing-box alpha release.'
